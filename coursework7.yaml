@@ -1,0 +1,98 @@
+# 1st resource: Persistent Volume Claim
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: aki-detection-state
+  namespace: margaret
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: managed-csi
+  resources:
+    requests:
+      storage: 500Mi
+
+# 2nd resource: Deployment
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aki-detection
+  namespace: margaret
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aki-detection
+  template:
+    metadata:
+      labels:
+        app: aki-detection
+    spec:
+      containers:
+      - name: aki-detection
+        image: imperialswemlsspring2025.azurecr.io/coursework-margaret
+        # Replace this with the correct command for your solution
+        command: ["/app/venv/bin/python3", "/app/main.py"]
+        args:
+        # Replace this with however you tell your solution where to find the
+        # initial history file. /data is mounted below.
+        - "--mode=online"
+        - "--db_type=sqlite"
+        - "--model=/model/xgb.json"
+        - "--history=/data/history.csv"
+        - "--database=/state/database.db"
+        env:
+        - name: MLLP_ADDRESS
+          value: margaret-simulator.coursework7:8440
+        - name: PAGER_ADDRESS
+          value: margaret-simulator.coursework7:8441
+        ports:
+        - name: metrics
+          containerPort: 8000
+        volumeMounts:
+          - mountPath: "/data"
+            name: hospital-history
+            readOnly: true
+          - mountPath: "/state"
+            name: aki-detection-state
+        resources:
+          requests:
+            memory: 900Mi
+            cpu: 1
+      initContainers:
+      - name: copy-hospital-history
+        image: imperialswemlsspring2025.azurecr.io/coursework7-history
+        volumeMounts:
+          - mountPath: "/data"
+            name: hospital-history
+        resources:
+          requests:
+            memory: 60Mi
+            cpu: 1
+      volumes:
+      - name: hospital-history
+        emptyDir:
+          sizeLimit: 50Mi
+      - name: aki-detection-state
+        persistentVolumeClaim:
+          claimName: aki-detection-state
+
+# (3) service: expose 8000 prot
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aki-detection-service
+  namespace: margaret
+  labels:
+    app: aki-detection
+spec:
+  selector:
+    app: aki-detection
+  ports:
+    - name: metrics
+      protocol: TCP
+      port: 8000
+      targetPort: 8000
+  type: ClusterIP

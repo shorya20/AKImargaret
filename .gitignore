@@ -1,0 +1,10 @@
+cw3
+__pycache__/
+debug.ipynb
+.tempfile/
+database.db
+database.db-journal
+database_backup/
+aki_result/
+main-f3.py
+.venv
